@@ -5,6 +5,8 @@ logs/
 build/
 filestorage/
 script_modules/
+local_dataentity/
+*.bak_*
 
 # Gradle
 build

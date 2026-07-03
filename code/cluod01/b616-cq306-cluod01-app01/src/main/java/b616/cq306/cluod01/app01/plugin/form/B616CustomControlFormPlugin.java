@@ -5,12 +5,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 
 import b616.cq306.cluod01.app01.constant.B616PageConstants;
 import b616.cq306.cluod01.app01.dto.ServiceResult;
 import b616.cq306.cluod01.app01.service.DashboardService;
 import b616.cq306.cluod01.app01.service.MentorFeedbackService;
+import b616.cq306.cluod01.app01.service.ProfileAiParseService;
 import b616.cq306.cluod01.app01.service.ProjectRecommendationService;
 import b616.cq306.cluod01.app01.service.ProjectStatusService;
 import b616.cq306.cluod01.app01.service.RoadshowService;
@@ -29,6 +31,7 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
     private final MentorFeedbackService feedbackService = new MentorFeedbackService();
     private final ProjectStatusService statusService = new ProjectStatusService();
     private final StudentProfileService studentProfileService = new StudentProfileService();
+    private final ProfileAiParseService profileAiParseService = new ProfileAiParseService();
     private final ProjectRecommendationService recommendationService = new ProjectRecommendationService();
     private final RoadshowService roadshowService = new RoadshowService();
     private String currentCustomControlKey;
@@ -66,8 +69,8 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
             submitFeedback(args);
         } else if ("submitRoadshowDrill".equals(action) || "saveRoadshowDrill".equals(action)) {
             saveRoadshow(args, "submitRoadshowDrill".equals(action));
-        } else if ("roadshowAgentScore".equals(action)) {
-            missingAgent(action, "roadshow_score_workflow", "Missing Agent workflow: roadshow_score_workflow");
+        } else if ("roadshowAgentScore".equals(action) || "roadshowAgentChat".equals(action) || "sendRoadshowToAgent".equals(action)) {
+            roadshowAssistant(args, action);
         } else if ("generateBp".equals(action)) {
             missingAgent(action, "bp_generation_workflow", "Missing Agent workflow: bp_generation_workflow");
         } else if ("saveProfile".equals(action)) {
@@ -76,6 +79,8 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
             parseProfileFile(args);
         } else if ("joinProject".equals(action)) {
             joinProject(args);
+        } else if ("recommendTopics".equals(action) || "sendNeed".equals(action) || "changeBatch".equals(action)) {
+            recommendTopics(args);
         } else if ("openAssistant".equals(action)) {
             acknowledge(action, "Assistant event received.");
         } else if (isUiOnlyEvent(action)) {
@@ -152,6 +157,8 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
     private void parseProfileFile(JSONObject args) {
         String studentNo = firstNonBlank(readText(args, "studentNo", "fk_b616_student_no", "b616_textfield"), getParam("studentNo"));
         String fileName = readText(args, "fileName", "name", "filename");
+        String fileId = readText(args, "fileId", "attachmentId", "fileUrl");
+        String text = readText(args, "text", "content", "documentText");
         long fileSize = 0L;
         try {
             fileSize = args.getLongValue("fileSize");
@@ -159,9 +166,56 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
             fileSize = 0L;
         }
         ServiceResult result = studentProfileService.recordProfileFile(studentNo, fileName, fileSize);
+        if (!blank(fileId) || !blank(text)) {
+            result = profileAiParseService.parseProfile(studentNo, fileId, fileName, text);
+            JSONObject aiProfile = aiProfile(result);
+            if (aiProfile != null) {
+                studentProfileService.saveProfile(studentNo, normalizeProfile(aiProfile));
+            }
+        }
         pushResultAndDashboard(result);
     }
 
+    private JSONObject aiProfile(ServiceResult result) {
+        if (result == null || result.getData() == null) {
+            return null;
+        }
+        Object value = result.getData().get("aiProfile");
+        return value instanceof JSONObject ? (JSONObject) value : null;
+    }
+
+    private JSONObject normalizeProfile(JSONObject aiProfile) {
+        JSONObject profile = new JSONObject();
+        profile.put("name", firstNonBlank(aiProfile.getString("name"), ""));
+        profile.put("school", firstNonBlank(aiProfile.getString("college"), aiProfile.getString("school")));
+        profile.put("major", aiProfile.getString("major"));
+        profile.put("grade", aiProfile.getString("grade"));
+        String intro = firstNonBlank(aiProfile.getString("intro"), aiProfile.getString("summary"));
+        if (blank(intro)) {
+            intro = aiProfile.getString("researchDirection");
+        }
+        profile.put("bio", intro);
+        if (aiProfile.getJSONArray("skillTags") != null) {
+            profile.put("tags", aiProfile.getJSONArray("skillTags"));
+        } else if (aiProfile.getJSONArray("keywords") != null) {
+            profile.put("tags", aiProfile.getJSONArray("keywords"));
+        } else if (aiProfile.getJSONArray("tags") != null) {
+            profile.put("tags", aiProfile.getJSONArray("tags"));
+        }
+        return profile;
+    }
+
+
+    private void recommendTopics(JSONObject args) {
+        String studentNo = firstNonBlank(readText(args, "studentNo", "fk_b616_student_no", "b616_textfield"), getParam("studentNo"));
+        String need = firstNonBlank(readText(args, "need", "text", "query"), "");
+        JSONObject payload = args.getJSONObject("payload");
+        if (payload != null && blank(need)) {
+            need = firstNonBlank(payload.getString("need"), firstNonBlank(payload.getString("text"), payload.getString("query")));
+        }
+        ServiceResult result = recommendationService.recommendTopics(studentNo, need);
+        pushResultAndDashboard(result);
+    }
     private void joinProject(JSONObject args) {
         String studentNo = firstNonBlank(readText(args, "studentNo", "fk_b616_student_no", "b616_textfield"), getParam("studentNo"));
         JSONObject topic = args.getJSONObject("topic");
@@ -170,6 +224,35 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
         }
         ServiceResult result = recommendationService.joinProject(studentNo, topic);
         pushResultAndDashboard(result);
+    }
+
+
+    private void roadshowAssistant(JSONObject args, String action) {
+        String question = firstNonBlank(readText(args, "question", "query", "text"), defaultRoadshowQuestion(action));
+        JSONObject fields = args.getJSONObject("fields");
+        if (fields == null) {
+            fields = args.getJSONObject("data");
+        }
+        JSONArray messages = args.getJSONArray("agentMessages");
+        JSONObject data = args.getJSONObject("data");
+        if (messages == null && data != null) {
+            messages = data.getJSONArray("agentMessages");
+        }
+        ServiceResult result = roadshowService.chatWithAssistant(
+                firstNonBlank(readText(args, "studentNo", "fk_b616_student_no", "b616_textfield"), getParam("studentNo")),
+                firstNonBlank(readText(args, "projectNo", "fk_b616_project_no", "b616_textfield1"), getParam("projectNo")),
+                question,
+                fields,
+                messages);
+        result.put("frontAction", action);
+        pushResultAndDashboard(result);
+    }
+
+    private String defaultRoadshowQuestion(String action) {
+        if ("roadshowAgentScore".equals(action)) {
+            return "Please score the current roadshow materials and give improvement suggestions.";
+        }
+        return "Please review the current roadshow training record and suggest the next practice plan.";
     }
 
     private void saveRoadshow(JSONObject args, boolean submit) {
@@ -235,8 +318,7 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
                 || "profileTab".equals(action)
                 || "updateProject".equals(action)
                 || "tagClick".equals(action)
-                || "sendNeed".equals(action)
-                || "changeBatch".equals(action)
+
                 || "refreshPortrait".equals(action)
                 || "viewTopicDetail".equals(action)
                 || "selectMentorFeedbackProject".equals(action)
@@ -247,11 +329,9 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
                 || "mentorFeedbackAskAgent".equals(action)
                 || "selectRoadshowProject".equals(action)
                 || "setRoadshowPanel".equals(action)
-                || "sendRoadshowToAgent".equals(action)
                 || "removeRoadshowMaterial".equals(action)
                 || "removeMaterial".equals(action)
                 || "roadshowMaterialSelected".equals(action)
-                || "roadshowAgentChat".equals(action)
                 || "pickFile".equals(action);
     }
 
@@ -264,7 +344,7 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
         if (control != null) {
             control.setData(data);
         } else if (warnWhenMissing) {
-            this.getView().showMessage("B616CustomControlFormPlugin executed, but no custom control was found.");
+            // The plugin can be mounted on host pages without a custom control; keep silent in that case.
         }
     }
 
@@ -279,7 +359,10 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
                 B616PageConstants.CTRL_ROADSHOW,
                 B616PageConstants.CTRL_TOPIC_RECOMMENDATION,
                 "studentaidashboard",
+                "studentaidashboard1",
+                "b616_student_dashboard",
                 "b616_studentaidashboard",
+                "b616_studentaidashboard1",
                 "studentdashboard",
                 "student_dashboard",
                 "studentworkbench",
@@ -291,9 +374,17 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
                 "b616_customcontrol1",
                 "mentor_feedback_student",
                 "mentor_feedback_student1",
+                "b616_mentorfeedback",
+                "b616_mentor_feedback_student",
                 "roadshow_drill_student",
+                "b616_roadshow",
+                "b616_roadshow_drill_student",
                 "topicrecommendation",
+                "topcirecommendation",
+                "topic_recommendation",
+                "b616_topicrecommendation",
                 "bpgenerator",
+                "b616_bpgenerator",
                 "b616_helloworld" };
         for (int i = 0; i < keys.length; i++) {
             CustomControl control = this.getView().getControl(keys[i]);
@@ -371,3 +462,5 @@ public class B616CustomControlFormPlugin extends AbstractFormPlugin {
         return value == null || value.trim().length() == 0;
     }
 }
+
+
