@@ -1,0 +1,131 @@
+<div class="camp-dashboard">
+  <div class="dashboard-hero">
+    <div class="hero-main">
+      <div class="hero-title-row">
+        <h1 class="hero-title">智创星航</h1>
+        <div class="hero-tags">
+          <span class="hero-tag">AI原生</span>
+          <span class="hero-tag">苍穹业务闭环</span>
+          <span class="hero-tag">Agent任务流</span>
+        </div>
+      </div>
+      <p class="hero-subtitle">基于金蝶AI苍穹的大学生科创项目孵化智能体平台</p>
+    </div>
+  </div>
+
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-label">项目申报单</div>
+      <div class="metric-value" id="projectCount">12</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">BP生成记录</div>
+      <div class="metric-value" id="bpCount">8</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">平均成熟度</div>
+      <div class="metric-value" id="avgScore">78%</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">待匹配导师</div>
+      <div class="metric-value" id="mentorTodo">5</div>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+    <section class="panel-card process-card">
+      <div class="panel-header">
+        <h2>项目孵化主流程</h2>
+        <span class="panel-badge">闭环推进</span>
+      </div>
+      <div class="process-flow">
+        <div class="flow-step is-active">学生画像</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step is-active">AI项目方案</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step is-active">项目申报单</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step is-active">BP生成</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">导师匹配</div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step">路演评审</div>
+      </div>
+    </section>
+
+    <section class="panel-card project-card">
+      <div class="panel-header">
+        <h2>当前演示项目</h2>
+        <span class="panel-badge" id="stage">已生成BP</span>
+      </div>
+      <div class="info-list">
+        <div class="info-item">
+          <span class="info-label">项目名称</span>
+          <div class="info-value" id="projectName">科创智导：大学生科研项目智能孵化系统</div>
+        </div>
+        <div class="info-item compact">
+          <span class="info-label">学生</span>
+          <div class="info-value" id="studentName">李同学</div>
+        </div>
+        <div class="info-item compact">
+          <span class="info-label">专业</span>
+          <div class="info-value" id="majorInfo">大数据与软件学院 / 软件工程</div>
+        </div>
+        <div class="info-item">
+          <span class="info-label">项目痛点</span>
+          <div class="info-value multiline" id="painPoint">传统科研项目存在选题盲目、申报材料粗糙、导师匹配低效等问题。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-card score-card">
+      <div class="panel-header">
+        <h2>AI成熟度评审</h2>
+        <span class="score-number" id="maturityScore">75%</span>
+      </div>
+      <div class="score-list">
+        <div class="score-row">
+          <div class="score-top">
+            <span>创新性</span>
+            <span>85%</span>
+          </div>
+          <div class="score-track"><span class="score-bar" style="width: 85%;"></span></div>
+        </div>
+        <div class="score-row">
+          <div class="score-top">
+            <span>可行性</span>
+            <span>90%</span>
+          </div>
+          <div class="score-track"><span class="score-bar" style="width: 90%;"></span></div>
+        </div>
+        <div class="score-row">
+          <div class="score-top">
+            <span>表达逻辑</span>
+            <span>80%</span>
+          </div>
+          <div class="score-track"><span class="score-bar" style="width: 80%;"></span></div>
+        </div>
+        <div class="score-row">
+          <div class="score-top">
+            <span>BP完整度</span>
+            <span>82%</span>
+          </div>
+          <div class="score-track"><span class="score-bar" style="width: 82%;"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel-card action-card">
+      <div class="panel-header">
+        <h2>快捷操作</h2>
+        <span class="panel-badge">联动后端插件</span>
+      </div>
+      <div class="action-grid">
+        <button type="button" class="action-btn js-dashboard-action" data-action="openProject">查看项目申报单</button>
+        <button type="button" class="action-btn js-dashboard-action" data-action="openBP">查看BP生成记录</button>
+        <button type="button" class="action-btn js-dashboard-action primary" data-action="generateBP">生成BP</button>
+        <button type="button" class="action-btn js-dashboard-action" data-action="matchMentor">导师匹配</button>
+      </div>
+    </section>
+  </div>
+</div>
