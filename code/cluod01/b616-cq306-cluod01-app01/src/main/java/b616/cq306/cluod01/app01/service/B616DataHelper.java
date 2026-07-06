@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.lang.reflect.Method;
 
 import kd.bos.dataentity.OperateOption;
 import kd.bos.dataentity.entity.DynamicObject;
@@ -99,6 +100,70 @@ final class B616DataHelper {
         OperationResult result = OperationServiceHelper.executeOperate("save", entity,
                 new DynamicObject[] { object }, OperateOption.create());
         return result == null || result.isSuccess();
+    }
+
+    static DeleteResult deleteWithDetail(String entity, DynamicObject object) {
+        OperationResult result = OperationServiceHelper.executeOperate("delete", entity,
+                new DynamicObject[] { object }, OperateOption.create());
+        boolean success = result == null || result.isSuccess();
+        return new DeleteResult(success, operationDetail(result));
+    }
+
+    static boolean delete(String entity, DynamicObject object) {
+        return deleteWithDetail(entity, object).success;
+    }
+
+    private static String operationDetail(OperationResult result) {
+        if (result == null) {
+            return "";
+        }
+        StringBuilder detail = new StringBuilder();
+        appendInvoke(detail, result, "getMessage");
+        appendInvoke(detail, result, "getMessageInfo");
+        appendInvoke(detail, result, "getErrMsg");
+        appendInvoke(detail, result, "getValidateResult");
+        appendInvoke(detail, result, "getAllErrorOrValidateInfo");
+        appendInvoke(detail, result, "getErrorOrValidateInfo");
+        appendInvoke(detail, result, "getSuccessPkIds");
+        appendInvoke(detail, result, "getFailPkIds");
+        if (detail.length() == 0) {
+            detail.append(result.toString());
+        }
+        return detail.toString();
+    }
+
+    private static void appendInvoke(StringBuilder detail, Object target, String methodName) {
+        try {
+            Method method = target.getClass().getMethod(methodName);
+            Object value = method.invoke(target);
+            appendDetail(detail, methodName, value);
+        } catch (Exception ex) {
+            // Different Cosmic versions expose different OperationResult accessors.
+        }
+    }
+
+    private static void appendDetail(StringBuilder detail, String name, Object value) {
+        if (value == null) {
+            return;
+        }
+        String text = String.valueOf(value).trim();
+        if (text.length() == 0 || "[]".equals(text) || "{}".equals(text)) {
+            return;
+        }
+        if (detail.length() > 0) {
+            detail.append(" | ");
+        }
+        detail.append(name).append(": ").append(text);
+    }
+
+    static final class DeleteResult {
+        final boolean success;
+        final String detail;
+
+        DeleteResult(boolean success, String detail) {
+            this.success = success;
+            this.detail = detail == null ? "" : detail;
+        }
     }
 
     static Map<String, Object> baseMap(DynamicObject object) {

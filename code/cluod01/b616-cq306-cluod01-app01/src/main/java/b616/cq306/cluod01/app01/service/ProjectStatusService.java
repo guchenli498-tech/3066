@@ -4,7 +4,9 @@ import b616.cq306.cluod01.app01.constant.B616FieldConstants;
 import b616.cq306.cluod01.app01.constant.B616StatusConstants;
 import b616.cq306.cluod01.app01.dto.ServiceResult;
 import kd.bos.dataentity.entity.DynamicObject;
+import kd.bos.openapi.service.save.service.SaveService;
 import kd.bos.orm.query.QFilter;
+import kd.bos.servicehelper.operation.SaveServiceHelper;
 
 public class ProjectStatusService {
 
@@ -37,7 +39,8 @@ public class ProjectStatusService {
         project.set(B616FieldConstants.PROJECT_STATUS_TIME, B616DataHelper.now());
         project.set(B616FieldConstants.PROJECT_STATUS_SOURCE, sourceFlow);
         project.set(B616FieldConstants.PROJECT_STATUS_REASON_SHORT, B616DataHelper.left(decision.reason, 100));
-        B616DataHelper.save(B616FieldConstants.PROJECT_APPLY, project);
+        SaveServiceHelper.save(new DynamicObject[]{project});
+        //B616DataHelper.save(B616FieldConstants.PROJECT_APPLY, project);
 
         todoService.closeStaleTodos(studentNo, projectNo, decision.actionCode);
         if (!B616StatusConstants.ACTION_PREPARE_SUBMIT.equals(decision.actionCode)) {
@@ -83,9 +86,44 @@ public class ProjectStatusService {
                 new QFilter[] { B616DataHelper.eq(B616FieldConstants.PROJECT_NO, projectNo) }, null);
     }
 
+    public ServiceResult deleteProject(String studentNo, String projectNo) {
+        studentNo = normalizeStudentNo(studentNo);
+        projectNo = normalizeProjectNo(studentNo, projectNo);
+        if (B616DataHelper.blank(projectNo)) {
+            return ServiceResult.fail("删除项目失败：未找到当前项目").put("studentNo", studentNo);
+        }
+        DynamicObject project = findProject(studentNo, projectNo);
+        if (project == null) {
+            return ServiceResult.fail("删除项目失败：项目不存在 " + projectNo)
+                    .put("studentNo", studentNo)
+                    .put("projectNo", projectNo);
+        }
+        String ownerStudentNo = B616DataHelper.text(project, B616FieldConstants.PROJECT_STUDENT_NO);
+        if (!B616DataHelper.blank(ownerStudentNo) && !studentNo.equals(ownerStudentNo)) {
+            return ServiceResult.fail("删除项目失败：当前学生无权删除该项目")
+                    .put("studentNo", studentNo)
+                    .put("projectNo", projectNo);
+        }
+        B616DataHelper.DeleteResult deleteResult = B616DataHelper.deleteWithDetail(B616FieldConstants.PROJECT_APPLY, project);
+        if (!deleteResult.success) {
+            return ServiceResult.fail("删除项目失败：" + (B616DataHelper.blank(deleteResult.detail) ? "单据删除操作未成功" : deleteResult.detail))
+                    .put("studentNo", studentNo)
+                    .put("projectNo", projectNo)
+                    .put("deleteDetail", deleteResult.detail);
+        }
+        if (false) {
+            return ServiceResult.fail("删除项目失败：单据删除操作未成功")
+                    .put("studentNo", studentNo)
+                    .put("projectNo", projectNo);
+        }
+        return ServiceResult.ok("项目已删除")
+                .put("studentNo", studentNo)
+                .put("projectNo", projectNo);
+    }
+
     DynamicObject latestBp(String projectNo) {
         return B616DataHelper.first(B616FieldConstants.BP_RECORD,
-                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield6,b616_textareafield4,createtime",
+                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield6,b616_textareafield4,createtime,billstatus",
                 new QFilter[] { B616DataHelper.eq(B616FieldConstants.BP_PROJECT_NO, projectNo) },
                 B616FieldConstants.CREATE_TIME + " desc");
     }

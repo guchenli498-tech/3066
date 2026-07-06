@@ -27,16 +27,15 @@ public class DashboardService {
             projectNo = B616DataHelper.text(latestProject, B616FieldConstants.PROJECT_NO);
         }
 
-        DynamicObject latestBp = projectStatusService.latestBp(projectNo);
+        DynamicObject[] projects = projects(studentNo);
+        DynamicObject[] bps = bps(projects, projectNo);
+        DynamicObject latestBp = bps.length > 0 ? bps[0] : projectStatusService.latestBp(projectNo);
         DynamicObject latestRoadshow = projectStatusService.latestRoadshow(studentNo, projectNo);
         DynamicObject latestFeedback = latestFeedback(studentNo, projectNo);
         DynamicObject latestStatusLog = latestStatusLog(studentNo, projectNo);
-
-        DynamicObject[] projects = projects(studentNo);
         DynamicObject[] todos = todos(studentNo, projectNo, null);
         DynamicObject[] openTodos = todos(studentNo, projectNo, B616StatusConstants.TODO_PENDING);
-        DynamicObject[] bps = bps(projectNo);
-        DynamicObject[] roadshows = roadshows(studentNo, projectNo);
+        DynamicObject[] roadshows = roadshows(projects, studentNo, projectNo);
         DynamicObject[] feedbacks = feedbacks(studentNo, projectNo);
         DynamicObject[] logs = statusLogs(studentNo, projectNo);
 
@@ -106,17 +105,71 @@ public class DashboardService {
 
     private DynamicObject[] bps(String projectNo) {
         return B616DataHelper.list(B616FieldConstants.BP_RECORD,
-                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield6,b616_textareafield4,createtime",
+                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield6,b616_textareafield4,createtime,billstatus",
                 new QFilter[] { B616DataHelper.eq(B616FieldConstants.BP_PROJECT_NO, projectNo) },
                 B616FieldConstants.CREATE_TIME + " desc", 50);
     }
 
+    private DynamicObject[] bps(DynamicObject[] projects, String fallbackProjectNo) {
+        List<DynamicObject> list = new ArrayList<DynamicObject>();
+        if (projects != null) {
+            for (int i = 0; i < projects.length; i++) {
+                String projectNo = B616DataHelper.text(projects[i], B616FieldConstants.PROJECT_NO);
+                appendBps(list, projectNo);
+            }
+        }
+        if (list.isEmpty()) {
+            appendBps(list, fallbackProjectNo);
+        }
+        return list.toArray(new DynamicObject[list.size()]);
+    }
+
+    private void appendBps(List<DynamicObject> list, String projectNo) {
+        if (B616DataHelper.blank(projectNo)) {
+            return;
+        }
+        DynamicObject[] objects = bps(projectNo);
+        if (objects == null) {
+            return;
+        }
+        for (int i = 0; i < objects.length; i++) {
+            list.add(objects[i]);
+        }
+    }
+
     private DynamicObject[] roadshows(String studentNo, String projectNo) {
         return B616DataHelper.list(B616FieldConstants.ROADSHOW_DRILL,
-                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield3,b616_textfield4,b616_textfield9,b616_integerfield6,createtime",
+                "id,billno,b616_textfield,b616_textfield1,b616_textfield2,b616_textfield3,b616_textfield4,b616_textfield9,b616_integerfield,b616_integerfield1,b616_integerfield2,b616_integerfield3,b616_integerfield4,b616_integerfield5,b616_integerfield6,b616_textareafield,b616_textareafield1,b616_textareafield2,b616_textareafield3,b616_textareafield4,b616_textareafield5,createtime",
                 baseFilters(studentNo, projectNo, B616FieldConstants.ROADSHOW_STUDENT_NO,
                         B616FieldConstants.ROADSHOW_PROJECT_NO),
                 B616FieldConstants.CREATE_TIME + " desc", 50);
+    }
+
+    private DynamicObject[] roadshows(DynamicObject[] projects, String studentNo, String fallbackProjectNo) {
+        List<DynamicObject> list = new ArrayList<DynamicObject>();
+        if (projects != null) {
+            for (int i = 0; i < projects.length; i++) {
+                String projectNo = B616DataHelper.text(projects[i], B616FieldConstants.PROJECT_NO);
+                appendRoadshows(list, studentNo, projectNo);
+            }
+        }
+        if (list.isEmpty()) {
+            appendRoadshows(list, studentNo, fallbackProjectNo);
+        }
+        return list.toArray(new DynamicObject[list.size()]);
+    }
+
+    private void appendRoadshows(List<DynamicObject> list, String studentNo, String projectNo) {
+        if (B616DataHelper.blank(projectNo)) {
+            return;
+        }
+        DynamicObject[] objects = roadshows(studentNo, projectNo);
+        if (objects == null) {
+            return;
+        }
+        for (int i = 0; i < objects.length; i++) {
+            list.add(objects[i]);
+        }
     }
 
     private DynamicObject[] feedbacks(String studentNo, String projectNo) {
@@ -202,7 +255,15 @@ public class DashboardService {
         Map<String, Object> map = B616DataHelper.baseMap(object);
         map.put("projectNo", B616DataHelper.text(object, B616FieldConstants.BP_PROJECT_NO));
         map.put("projectName", B616DataHelper.text(object, B616FieldConstants.BP_PROJECT_NAME));
-        map.put("status", B616DataHelper.text(object, B616FieldConstants.BP_STATUS));
+        String status = B616DataHelper.text(object, "billstatus");
+        if("A".equals(status)){
+            status="已生成";
+        }else  if("B".equals(status)){
+            status="审批中";
+        }else  if("C".equals(status)){
+            status="已定稿";
+        }
+        map.put("status", status);
         map.put("content", B616DataHelper.text(object, B616FieldConstants.BP_CONTENT));
         return map;
     }
@@ -215,6 +276,19 @@ public class DashboardService {
         map.put("status", B616DataHelper.text(object, B616FieldConstants.ROADSHOW_STATUS));
         map.put("analysisStatus", B616DataHelper.text(object, B616FieldConstants.ROADSHOW_ANALYSIS_STATUS));
         map.put("score", B616DataHelper.number(object, B616FieldConstants.ROADSHOW_SCORE));
+        map.put("roundNo", B616DataHelper.number(object, "b616_integerfield"));
+        map.put("logicScore", B616DataHelper.number(object, "b616_integerfield1"));
+        map.put("expressionScore", B616DataHelper.number(object, "b616_integerfield2"));
+        map.put("pptScore", B616DataHelper.number(object, "b616_integerfield3"));
+        map.put("innovationScore", B616DataHelper.number(object, "b616_integerfield4"));
+        map.put("responseScore", B616DataHelper.number(object, "b616_integerfield5"));
+        map.put("overallScore", B616DataHelper.number(object, B616FieldConstants.ROADSHOW_SCORE));
+        map.put("feedback", B616DataHelper.text(object, "b616_textareafield"));
+        map.put("roadshowText", B616DataHelper.text(object, "b616_textareafield1"));
+        map.put("pptSummary", B616DataHelper.text(object, "b616_textareafield2"));
+        map.put("qaText", B616DataHelper.text(object, "b616_textareafield3"));
+        map.put("scoreBasis", B616DataHelper.text(object, "b616_textareafield4"));
+        map.put("optimizationSuggestions", B616DataHelper.text(object, "b616_textareafield5"));
         return map;
     }
 

@@ -37,7 +37,7 @@ dependencies {
 	//编译阶段不需要依赖的jar包，则统一配置为运行时依赖
 	//runtimeOnly fileTree(biz) { include '*.jar' exclude '*sdk*.jar' }
 
-	runtimeOnly fileTree(dir: cus, include: '*.jar')
+	//runtimeOnly fileTree(dir: cus, include: '*.jar')
 	
 	api fileTree(dir: lib, include: '*.jar')
 }
